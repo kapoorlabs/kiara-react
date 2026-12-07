@@ -1,8 +1,20 @@
 # @kapoorlabs/kiara-react
 
-React hooks for [kiara-ts](https://github.com/kapoorlabs/kiara-ts) — in-memory
-structured and keyword search with field normalization, typo tolerance, and
-zero server round-trips.
+React hooks for [Kiara TS](https://github.com/kapoorlabs/kiara-ts) — a
+zero-dependency, browser-first search engine for in-memory data. The hooks bind
+a prepared Kiara `Store` to React: schema-bound store creation, structured
+filters, field projections, value suggestions, and typo-tolerant keyword
+search, with no server round-trips.
+
+This package is a thin, typed binding layer. The engine, its query semantics,
+and its advanced features (Web Workers, the query interpreter, decorator
+schemas) live in [Kiara TS](https://github.com/kapoorlabs/kiara-ts); each
+section below links to the matching Kiara TS documentation.
+
+[![npm](https://img.shields.io/npm/v/@kapoorlabs/kiara-react)](https://www.npmjs.com/package/@kapoorlabs/kiara-react)
+[![downloads](https://img.shields.io/npm/dw/@kapoorlabs/kiara-react)](https://www.npmjs.com/package/@kapoorlabs/kiara-react)
+[![license](https://img.shields.io/npm/l/@kapoorlabs/kiara-react)](./LICENSE)
+[![CI](https://github.com/kapoorlabs/kiara-react/actions/workflows/ci.yml/badge.svg)](https://github.com/kapoorlabs/kiara-react/actions/workflows/ci.yml)
 
 ## Install
 
@@ -12,11 +24,35 @@ npm install @kapoorlabs/kiara-react @kapoorlabs/kiara-ts
 
 `react >= 18` is a peer dependency. The package is ESM-only.
 
+## Mental model
+
+1. **Define a schema** with Kiara TS schema builders (`defineSchema`,
+   `textField`, `numberField`, …) — or decorators, in Kiara TS directly.
+2. **`useKiaraStore`** builds the `Store`, loads your rows, and calls
+   `prepare()` — Kiara builds its internal indexes so any combination of
+   searchable fields works without you designing one.
+3. **Pass the store to a search hook.** Hooks run during render, memoize on
+   serialized inputs, and return plain data.
+4. **Every search hook returns `{ results, error }`** (or a plain array for
+   suggestions). Validation problems arrive as a value — an invalid query never
+   throws during render and never crashes the component tree.
+
+When the `rows` identity changes, the store is rebuilt and re-indexed. When a
+hook's inputs change (compared by serialized value, so inline literals are
+safe), the search re-runs.
+
 ## Quick start
 
 ```tsx
-import { defineSchema, textField, numberField, Operator } from "@kapoorlabs/kiara-ts";
-import { useKiaraStore, useKiaraSearch, useKeywordSearch } from "@kapoorlabs/kiara-react";
+import { useState } from "react";
+import {
+  defineSchema,
+  numberField,
+  textField,
+  Operator,
+  type Condition,
+} from "@kapoorlabs/kiara-ts";
+import { useKiaraStore, useKiaraSearch } from "@kapoorlabs/kiara-react";
 
 interface Movie {
   title: string;
@@ -28,63 +64,221 @@ const movieSchema = defineSchema<Movie>([
   numberField("year"),
 ]);
 
-function MovieFinder({ movies }: { movies: Movie[] }) {
+function MovieList({ movies }: { movies: Movie[] }) {
+  const [minYear, setMinYear] = useState(2000);
   const store = useKiaraStore(movieSchema, movies);
-  const { results, error } = useKiaraSearch(
-    store,
-    [{ field: "year", operator: Operator.GREATER_THAN_OR_EQUAL, values: [2000] }],
-  );
-  const keyword = useKeywordSearch(store, "apolo");
+
+  const conditions: Condition<Movie>[] =
+    minYear === null
+      ? []
+      : [
+          {
+            field: "year",
+            operator: Operator.GREATER_THAN_EQUAL,
+            values: [minYear],
+          },
+        ];
+  const { results, error } = useKiaraSearch(store, conditions);
+
+  if (error) {
+    return <p>Invalid filter: {error.message}</p>;
+  }
 
   return (
-    <ul>
-      {results.map((movie) => (
-        <li key={movie.title}>{movie.title}</li>
-      ))}
-    </ul>
+    <>
+      <input
+        type="number"
+        value={minYear ?? ""}
+        onChange={(event) =>
+          setMinYear(event.target.value === "" ? null : Number(event.target.value))
+        }
+      />
+      <ul>
+        {results.map((movie) => (
+          <li key={movie.title}>
+            {movie.title} ({movie.year})
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 ```
 
-## Hooks
+## Use cases
+
+### 1. Filter a list with structured conditions
+
+Build a `Condition[]` from UI state and hand it to `useKiaraSearch`. Conditions
+are AND-combined in schema field order, and operators are validated against the
+schema — an operator a field does not support reaches the component as `error`,
+not as an exception.
+
+```tsx
+const conditions = [
+  { field: "genre", operator: Operator.EQUAL, values: ["sci-fi"] },
+  { field: "year", operator: Operator.GREATER_THAN_EQUAL, values: [2000] },
+];
+const { results, error } = useKiaraSearch(store, conditions, { limit: 50 });
+```
+
+Pass `{ limit }` to cap the number of returned rows.
+
+### 2. No filter active yet — show the base dataset
+
+An empty condition list means "no filter is active". Kiara TS itself rejects
+empty condition lists (`QUERY_EMPTY_CONDITIONS`); the hooks absorb that rule
+and return the **unfiltered base dataset** (bounded by `limit` if given), so an
+inactive filter UI shows data instead of an empty page:
+
+```tsx
+const { results } = useKiaraSearch(store, activeFilters);
+// activeFilters = []  ->  results = all rows (up to limit)
+// activeFilters = [...]  ->  results = matching rows only
+```
+
+The same rule applies to `useKiaraProjection` (projected base dataset).
+
+### 3. Search as you type, with typos
+
+`useKeywordSearch` runs Kiara's keyword search over the store's dictionaries.
+You get typo tolerance plus the diagnostics needed to explain the result in the
+UI: `matchedKeywords` (which dictionary terms matched), `correctedKeywords`
+(which inputs were corrected to what), `usedKeywords`, and a `truncated` flag.
+
+```tsx
+const keyword = useKeywordSearch(store, query, { limit: 20 });
+// keyword.results            -> matching rows
+// keyword.correctedKeywords  -> { "wireles": "wireless", ... }
+// keyword.matchedKeywords    -> dictionary terms that produced the rows
+```
+
+**What to expect from typo correction:** Kiara corrects an input token when the
+field's dictionary contains a one-edit-away term. On a small dataset an
+uncorrectable token contributes nothing rather than failing the whole query —
+`"apolo 13"` still matches *Apollo 13* through the `"13"` token, while a lone
+`"apolo"` may return nothing if no correction is possible. Pass `{ fields }` to
+restrict the search to specific fields, `{ conditions }` to combine keyword
+search with structured filters, and `{ mode: "minimum" }` for minimum-match
+semantics.
+
+### 4. Render only the fields you need (projections)
+
+`useKiaraProjection` wraps `Store.searchProjection`: full structured-query
+filtering, but each result contains only the fields you select — useful for
+large lists where per-row payload matters.
+
+```tsx
+const { results } = useKiaraProjection(
+  store,
+  [{ field: "year", operator: Operator.GREATER_THAN_EQUAL, values: [2000] }],
+  ["title", "year"],
+);
+// results: { title: string; year: number }[] — no other fields
+```
+
+### 5. Suggest values for a filter (autocomplete)
+
+`useKiaraSuggestions` returns the distinct values of a schema field that start
+with a prefix — sorted alphabetically, deduplicated, and matched
+case-insensitively by default. Values are matched against their string form
+(numbers are stringified), so the same hook powers text facets (`title`) and
+numeric facets (`year`):
+
+```tsx
+const titleSuggestions = useKiaraSuggestions(store, "title", input, { limit: 8 });
+const yearSuggestions = useKiaraSuggestions(store, "year", yearInput, { limit: 8 });
+```
+
+The scan runs over the store's rows on each prefix change — debounce the input
+for very large datasets. For fully index-backed completion, Kiara TS exposes
+its trie directly (`DictionaryTrie`).
+
+### 6. Surface invalid queries inline
+
+A condition referencing an unknown field, or an operator the field does not
+support, is returned as `error` — an instance of Kiara TS's
+`QueryValidationError` (re-exported by this package for `instanceof` checks) —
+while `results` stays an empty array:
+
+```tsx
+const { results, error } = useKiaraSearch(store, conditions);
+if (error) {
+  return <p role="alert">Invalid filter: {error.message}</p>;
+}
+```
+
+## API reference
 
 ### `useKiaraStore(schema, rows, options?)`
 
-Builds a prepared [`Store`](https://github.com/kapoorlabs/kiara-ts) from a
-compiled schema and a row array, memoized on `[schema, rows, options]`. Rows
-are re-indexed automatically whenever the array identity or the normalization
-profile changes. Safe under React StrictMode double rendering.
+Builds a prepared `Store<T>` from a compiled schema and a row iterable.
+Memoized on `[schema, rows, normalizationProfile]`; rows are re-indexed
+whenever the array identity changes. Side-effect free, so it is safe under
+React StrictMode double rendering. Pass
+`{ normalizationProfile: NormalizationProfile.JAVA }` to mirror the Java
+engine's defaults.
 
 ### `useKiaraSearch(store | null, conditions, options?)`
 
-Runs a structured search and returns `{ results, error }`. Invalid conditions
-(for example, an operator a field does not support) are surfaced as `error`
-instead of throwing during render, so condition state that starts incomplete
-never crashes the component tree. Conditions are compared by serialized value,
-so inline literals are safe. An empty condition list or a `null` store returns
-no rows. Pass `{ limit }` to cap the number of returned rows.
+Runs a structured search; returns `{ results, error }`. Invalid conditions are
+surfaced as `error` instead of throwing during render. An empty condition list
+returns the unfiltered base dataset (bounded by `limit`); a `null` store
+returns no rows. Conditions are compared by serialized value, so inline
+literals are safe in the render body.
 
 ### `useKeywordSearch(store | null, input, options?)`
 
-Runs kiara-ts keyword search (typo tolerance and best/minimum match modes) and
-returns a `KeywordSearchResult`: `{ results, matchedKeywords,
-correctedKeywords, usedKeywords, truncated }`. Pass `{ mode: "minimum" }` for
-minimum-match semantics.
+Runs Kiara keyword search (`bestMatch` by default, `"minimum"` mode available)
+and returns the full `KeywordSearchResult`: `{ results, matchedKeywords,
+correctedKeywords, usedKeywords, truncated }`. Accepts `{ mode, limit, fields,
+conditions }`; `conditions` composes keyword search with structured filters.
 
-The barrel also re-exports the kiara-ts symbols you usually need next to the
-hooks: `createCondition`, `Operator`, `KeywordSearch`, plus the schema-builder
-and result types.
+### `useKiaraProjection(store | null, conditions, fields, options?)`
 
-## Notes
+Runs a structured search and returns only `fields` of each matching row as
+`{ results, error }` (`readonly Pick<T, K>[]`). Follows the same
+empty-conditions and error contract as `useKiaraSearch`.
 
+### `useKiaraSuggestions(store | null, field, prefix, options?)`
+
+Returns `readonly string[]` — the distinct values of `field` starting with
+`prefix`, sorted alphabetically. Options: `{ limit, caseInsensitive }` (default
+case-insensitive). Returns `[]` for a `null` store or an empty prefix.
+
+The barrel also re-exports the Kiara TS symbols you usually need next to the
+hooks: `createCondition`, `Operator`, `KeywordSearch`,
+`NormalizationProfile`, `QueryValidationError`, plus the schema, condition,
+and result types (`CompiledSchema`, `Condition`, `FieldName`, `Store`, …).
+
+## Behavior notes and gotchas
+
+- **`CONTAINS_EITHER` matches whole values, not substrings.** On a text field,
+  `values: ["apollo"]` matches nothing; `values: ["apollo 13"]` matches the row
+  `"Apollo 13"` (case-insensitively). It is "one of these exact values", not
+  `LIKE '%…%'`. Substring-style matching is what keyword search is for.
+- **Empty conditions return everything** (bounded by `limit`), not nothing —
+  see use case 2.
+- **Conditions are value-compared.** Serialize-stable inputs (inline literals,
+  state objects) are safe; no `useMemo` gymnastics required.
+- **Stores rebuild when `rows` changes identity.** Pass a stable reference
+  (`useMemo`, state, or module-level constants) unless a rebuild is intended.
 - **ESM-only.** The published `@kapoorlabs/kiara-ts` is ESM-only too, so no
   dual-format shims are involved.
-- **pnpm strict node_modules:** import schema builders (`defineSchema`,
+- **pnpm strict `node_modules`:** import schema builders (`defineSchema`,
   `textField`, …) directly from `@kapoorlabs/kiara-ts` — it is a direct
-  dependency of this package and also declared as one of yours.
-- **Normalization profiles:** pass
-  `{ normalizationProfile: NormalizationProfile.JAVA }` as the third argument
-  of `useKiaraStore` to mirror the defaults of the Java kiara engine.
+  dependency of this package and should be one of yours as well.
+
+## Not wrapped here — use Kiara TS directly
+
+- **Web Workers:** keep indexing and searching off the main thread with
+  `BrowserWorkerClient` / `attachBrowserWorkerHost` from Kiara TS
+  ([worker quick start](https://github.com/kapoorlabs/kiara-ts#worker-quick-start)).
+- **Free-text query interpretation:** `QueryInterpreter` turns text like
+  `"brand:apple wireless"` into typed conditions and issues — the building
+  block for smart search bars.
+- **Decorator schemas:** `@Entity`, `@Text`, `@NumberField` and friends live in
+  Kiara TS; pass the resulting schema to `useKiaraStore` as usual.
 
 ## License
 

@@ -21,6 +21,11 @@ const EMPTY_RESULTS: readonly never[] = [];
  * semantics are unchanged: conditions run in schema field order and an earlier
  * empty field short-circuits later ones.
  *
+ * An empty condition list is the "no filter active" state: kiara-ts rejects
+ * empty condition lists (`QUERY_EMPTY_CONDITIONS`), so the hook falls back to
+ * the unfiltered base dataset (bounded by `limit`) instead of returning no
+ * rows. A `null` store yields no rows.
+ *
  * Conditions are compared by value (serialized), not by reference, so inline
  * condition literals are safe to use directly in the render body.
  */
@@ -33,10 +38,14 @@ export function useKiaraSearch<T extends object>(
   const conditionsKey = JSON.stringify(conditions);
   return useMemo(
     () => {
-      if (store === null || conditions.length === 0) {
-        // kiara-ts rejects empty condition lists (QUERY_EMPTY_CONDITIONS);
-        // an inactive search UI is a normal state, so short-circuit to no rows.
+      if (store === null) {
         return { results: EMPTY_RESULTS, error: null };
+      }
+      if (conditions.length === 0) {
+        // kiara-ts rejects empty condition lists (QUERY_EMPTY_CONDITIONS);
+        // an inactive filter UI is a normal state, so fall back to the
+        // unfiltered base dataset instead of returning no rows.
+        return { results: store.queryAll(limit), error: null };
       }
       try {
         return { results: store.search(conditions, limit), error: null };
