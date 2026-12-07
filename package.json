@@ -1,6 +1,9 @@
 {
   "name": "@kapoorlabs/kiara-react",
   "version": "0.1.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "React hooks for @kapoorlabs/kiara-ts in-memory search: schema-aware stores, structured conditions, and typo-tolerant keyword search.",
   "type": "module",
   "license": "MIT",
