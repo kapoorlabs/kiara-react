@@ -1,0 +1,61 @@
+name: Deploy demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "examples/movie-search/**"
+      - ".github/workflows/deploy-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build library
+        run: |
+          npm ci
+          npm run build
+      - name: Install example against the packed library
+        working-directory: examples/movie-search
+        run: |
+          npm pack ../..
+          tarball="$(ls kapoorlabs-kiara-react-*.tgz)"
+          node -e \
+            "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies['@kapoorlabs/kiara-react']='file:./'+process.argv[1];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')" \
+            "$tarball"
+          npm install
+      - name: Build example
+        working-directory: examples/movie-search
+        run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: examples/movie-search/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

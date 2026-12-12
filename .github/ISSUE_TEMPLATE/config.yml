@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Kiara TS (engine) issues
+    url: https://github.com/kapoorlabs/kiara-ts/issues
+    about: Query semantics, indexing, workers, and other engine-level problems.
+  - name: Questions & discussions
+    url: https://github.com/kapoorlabs/kiara-react/discussions
+    about: Ask how to build something with the hooks before filing an issue.

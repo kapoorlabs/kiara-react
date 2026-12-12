@@ -67,3 +67,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run size
+
+  example:
+    name: Example build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build library
+        run: |
+          npm ci
+          npm run build
+      - name: Build example against the packed library
+        working-directory: examples/movie-search
+        run: |
+          npm pack ../..
+          tarball="$(ls kapoorlabs-kiara-react-*.tgz)"
+          node -e \
+            "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies['@kapoorlabs/kiara-react']='file:./'+process.argv[1];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')" \
+            "$tarball"
+          npm install
+          npm run build
