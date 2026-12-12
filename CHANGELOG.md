@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- `useKiaraSearchBox` — the one-call search box hook: composes keyword search
+  (typo tolerance), structured conditions, and field suggestions for a text
+  input. Returns `{ results, error, correctedKeywords, matchedKeywords,
+  usedKeywords, truncated, suggestions, isSearching }`; updates are deferred
+  with `useDeferredValue` (no debounce timers, SSR-safe), invalid queries
+  surface as an `error` value, and an empty query falls back to the structured
+  search so filter-only UIs keep working.
+- Runnable demo app — `examples/movie-search/` is a complete Vite +
+  TypeScript search UI (typo correction chips, suggestions, year filter)
+  built with `useKiaraSearchBox`, deployed to GitHub Pages on pushes to
+  `main` (`.github/workflows/deploy-demo.yml`).
+- `example` CI job builds the demo against the packed library tarball, so
+  pull requests catch example breakage.
+- Community kit — `CONTRIBUTING.md`, GitHub issue templates (bug report,
+  feature request), and links to engine issues/discussions.
+
+### Changed
+
+- `useKiaraSuggestions` extracted its scan into the exported
+  `collectFieldSuggestions` helper (reused by `useKiaraSearchBox`); the hook
+  is now a thin memo wrapper with identical behavior.
+- README adds a "Which hook do I need?" decision table, a live demo link, a
+  "Search box in one call" quick start, the `useKiaraSearchBox` API reference,
+  and documents that typo correction requires `oneEditAway: true` /
+  `predictable: true` on the schema field.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

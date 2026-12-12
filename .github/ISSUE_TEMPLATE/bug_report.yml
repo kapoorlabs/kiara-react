@@ -1,0 +1,40 @@
+name: Bug report
+description: Report something that does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time — a minimal reproduction makes this fixable in minutes.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Package versions and your React version.
+      placeholder: @kapoorlabs/kiara-react 0.3.0, @kapoorlabs/kiara-ts 0.x, react 18.3
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Schema, rows, and the hook call — one file is ideal.
+      placeholder: |
+        const schema = defineSchema([textField("title", { caseInsensitive: true })]);
+        const store = useKiaraStore(schema, rows);
+        const { results } = useKiaraSearch(store, conditions);
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+      description: What you expected to happen, and what happened instead (include the error text or wrong output).
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-flight checks
+      options:
+        - label: This happens with the latest published version of @kapoorlabs/kiara-react.
+        - label: The issue is in the React hooks, not the kiara-ts engine (engine issues belong in kapoorlabs/kiara-ts).
