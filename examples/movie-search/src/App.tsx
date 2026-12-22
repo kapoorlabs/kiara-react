@@ -1,18 +1,37 @@
 import { useState } from "react";
 import {
+  Operator,
   defineSchema,
   numberField,
   textField,
-  Operator,
   type Condition,
 } from "@kapoorlabs/kiara-ts";
-import { useKiaraSearchBox, useKiaraStore } from "@kapoorlabs/kiara-react";
+import {
+  highlightSegments,
+  useKiaraFacets,
+  useKiaraPagination,
+  useKiaraQueryParam,
+  useKiaraSearchBox,
+  useKiaraStore,
+} from "@kapoorlabs/kiara-react";
 import { MOVIES, type Movie } from "./movies.js";
 
-const movieSchema = defineSchema<Movie>([
+type MovieWithDecade = Movie & { decade: string };
+
+const decadeOf = (year: number): string => `${Math.floor(year / 10) * 10}s`;
+
+// The demo indexes a "decade" facet derived from `year`, so the raw movie
+// data needs no changes.
+const MOVIES_WITH_DECADE: MovieWithDecade[] = MOVIES.map((movie) => ({
+  ...movie,
+  decade: decadeOf(movie.year),
+}));
+
+const movieSchema = defineSchema<MovieWithDecade>([
   // `oneEditAway` opts the field's dictionary into kiara-ts typo correction.
   textField("title", { caseInsensitive: true, oneEditAway: true }),
   numberField("year"),
+  textField("decade"),
 ]);
 
 function applyCorrection(query: string, wrong: string, right: string): string {
@@ -21,14 +40,18 @@ function applyCorrection(query: string, wrong: string, right: string): string {
 }
 
 export function App() {
-  const [query, setQuery] = useState("");
-  const [minYear, setMinYear] = useState<number | null>(null);
-  const store = useKiaraStore(movieSchema, MOVIES);
+  // The query and the decade filter live in the URL: /?q=apolo+13&decade=1990s
+  // is shareable, survives a reload, and the browser's back button undoes it.
+  const [query, setQuery] = useKiaraQueryParam("q");
+  const [decadesParam, setDecadesParam] = useKiaraQueryParam("decade");
+  const [page, setPage] = useState(1);
+  const store = useKiaraStore(movieSchema, MOVIES_WITH_DECADE);
 
-  const conditions: Condition<Movie>[] =
-    minYear === null
+  const selectedDecades = decadesParam.length > 0 ? decadesParam.split(",") : [];
+  const conditions: Condition<MovieWithDecade>[] =
+    selectedDecades.length === 0
       ? []
-      : [{ field: "year", operator: Operator.GREATER_THAN_EQUAL, values: [minYear] }];
+      : [{ field: "decade", operator: Operator.EQUAL, values: selectedDecades }];
 
   const box = useKiaraSearchBox(store, query, {
     suggestField: "title",
@@ -36,7 +59,27 @@ export function App() {
     conditions,
   });
 
+  // Unfiltered counts: the chips' own dimension is the only structured filter.
+  const { facets } = useKiaraFacets(store, "decade");
+
+  const pagination = useKiaraPagination(box.results, { page, pageSize: 6 });
+
+  // A new search resets to the first page (adjust-state-during-render pattern).
+  const searchKey = `${box.query}\u0000${decadesParam}`;
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  if (prevSearchKey !== searchKey) {
+    setPrevSearchKey(searchKey);
+    setPage(1);
+  }
+
   const corrections = Object.entries(box.correctedKeywords);
+
+  const toggleDecade = (decade: string): void => {
+    const next = selectedDecades.includes(decade)
+      ? selectedDecades.filter((value) => value !== decade)
+      : [...selectedDecades, decade].sort();
+    setDecadesParam(next.join(","));
+  };
 
   return (
     <main className="shell">
@@ -44,8 +87,10 @@ export function App() {
         <p className="eyebrow">@kapoorlabs/kiara-react example</p>
         <h1>Movie search</h1>
         <p className="subtitle">
-          One hook — <code>useKiaraSearchBox</code> — powers the typo-tolerant search,
-          the suggestion list, the “did you mean” chips, and the year filter below.
+          One hook — <code>useKiaraSearchBox</code> — powers the typo-tolerant search, the
+          suggestion list, and the “did you mean” chips. The query lives in the URL
+          (<code>useKiaraQueryParam</code>), decade chips come from <code>useKiaraFacets</code>,
+          and <code>useKiaraPagination</code> plus <code>highlightSegments</code> finish the page.
         </p>
       </header>
 
@@ -64,20 +109,26 @@ export function App() {
         </div>
 
         <div className="filter-row">
-          <label htmlFor="year-filter">Released</label>
-          <select
-            id="year-filter"
-            value={minYear === null ? "any" : String(minYear)}
-            onChange={(event) =>
-              setMinYear(event.target.value === "any" ? null : Number(event.target.value))
-            }
-          >
-            <option value="any">Any year</option>
-            <option value="2010">2010 and later</option>
-            <option value="2000">2000 and later</option>
-            <option value="1990">1990 and later</option>
-            <option value="1980">1980 and later</option>
-          </select>
+          <span className="filter-label" id="decade-filter-label">
+            Decade
+          </span>
+          <div className="facet-chips" role="group" aria-labelledby="decade-filter-label">
+            {facets.map((facet) => {
+              const selected = selectedDecades.includes(facet.value);
+              return (
+                <button
+                  key={facet.value}
+                  type="button"
+                  className={selected ? "facet-chip selected" : "facet-chip"}
+                  aria-pressed={selected}
+                  onClick={() => toggleDecade(facet.value)}
+                >
+                  {facet.value}
+                  <span className="facet-count">{facet.count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {box.suggestions.length > 0 && (
@@ -126,15 +177,44 @@ export function App() {
           )}
         </h2>
         <ul className="results">
-          {box.results.map((movie) => (
+          {pagination.rows.map((movie) => (
             <li key={movie.title} className="result-card">
-              <span className="result-title">{movie.title}</span>
+              <span className="result-title">
+                {highlightSegments(movie.title, box.usedKeywords).map((segment, index) =>
+                  segment.matched ? (
+                    <mark key={index}>{segment.text}</mark>
+                  ) : (
+                    <span key={index}>{segment.text}</span>
+                  ),
+                )}
+              </span>
               <span className="result-year">{movie.year}</span>
             </li>
           ))}
         </ul>
         {box.results.length === 0 && box.error === null && (
-          <p className="empty">No movies match — clear the query or relax the year filter.</p>
+          <p className="empty">No movies match — clear the query or drop the decade filters.</p>
+        )}
+        {pagination.totalPages > 1 && (
+          <nav className="pagination" aria-label="Result pages">
+            <button
+              type="button"
+              disabled={!pagination.hasPrevious}
+              onClick={() => setPage(pagination.page - 1)}
+            >
+              ← Prev
+            </button>
+            <span>
+              Page {pagination.page} of {pagination.totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={!pagination.hasNext}
+              onClick={() => setPage(pagination.page + 1)}
+            >
+              Next →
+            </button>
+          </nav>
         )}
       </section>
 

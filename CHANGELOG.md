@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `useKiaraFacets(store, field, conditions?, options?)` — per-value counts for
+  filter sidebars and chips: the distinct values of a schema field with how
+  many rows match the given conditions, sorted and limited for direct
+  rendering. Invalid conditions surface as `error` instead of throwing.
+- `useKiaraPagination(rows, options?)` — slices an already-computed result set
+  into pages with `total`, `totalPages`, and `hasNext`/`hasPrevious`; the
+  returned `page` is clamped into the valid range so controls never point at
+  an empty page. Composes with every search hook.
+- `useKiaraQueryParam(name, defaultValue?, options?)` — keeps one URL search
+  parameter in sync with UI state, making searches shareable and
+  back-button friendly; `replaceState` by default, SSR-safe.
+- `highlightSegments(text, keywords, options?)` — splits text into matched /
+  unmatched runs for `<mark>` rendering of keyword hits; case-insensitive by
+  default and ready to pair with `useKiaraSearchBox`'s `usedKeywords`.
+- The movie-search demo now showcases all of the above: the query and decade
+  filter live in the URL, facet chips replaced the year dropdown, and results
+  are paginated with matched title tokens highlighted.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added
