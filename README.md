@@ -11,6 +11,10 @@ and its advanced features (Web Workers, the query interpreter, decorator
 schemas) live in [Kiara TS](https://github.com/kapoorlabs/kiara-ts); each
 section below links to the matching Kiara TS documentation.
 
+**Try it live:** the [movie search demo](https://kapoorlabs.github.io/kiara-react/)
+is a complete search box built with `useKiaraSearchBox` —
+[source](./examples/movie-search).
+
 [![npm](https://img.shields.io/npm/v/@kapoorlabs/kiara-react)](https://www.npmjs.com/package/@kapoorlabs/kiara-react)
 [![downloads](https://img.shields.io/npm/dw/@kapoorlabs/kiara-react)](https://www.npmjs.com/package/@kapoorlabs/kiara-react)
 [![license](https://img.shields.io/npm/l/@kapoorlabs/kiara-react)](./LICENSE)
@@ -40,6 +44,17 @@ npm install @kapoorlabs/kiara-react @kapoorlabs/kiara-ts
 When the `rows` identity changes, the store is rebuilt and re-indexed. When a
 hook's inputs change (compared by serialized value, so inline literals are
 safe), the search re-runs.
+
+## Which hook do I need?
+
+| You want… | Use |
+| --- | --- |
+| A complete search box: typo tolerance, suggestions, "did you mean" — in one call | **`useKiaraSearchBox`** |
+| Structured filtering driven by UI state (checkboxes, ranges, facets) | `useKiaraSearch` |
+| Keyword search with full diagnostics, custom composition | `useKeywordSearch` |
+| Only a few fields per row (large lists) | `useKiaraProjection` |
+| Autocomplete values for a filter facet | `useKiaraSuggestions` |
+| The prepared store itself | `useKiaraStore` |
 
 ## Quick start
 
@@ -105,6 +120,75 @@ function MovieList({ movies }: { movies: Movie[] }) {
 }
 ```
 
+## Search box in one call
+
+`useKiaraSearchBox` composes the structured and keyword layers into a single
+hook for the most common need — a search input. One call gives you results,
+suggestions, "did you mean" corrections, validation errors, and an
+`isSearching` flag:
+
+```tsx
+import { useKiaraSearchBox } from "@kapoorlabs/kiara-react";
+
+function SearchBar({ store }: { store: Store<Movie> }) {
+  const [input, setInput] = useState("");
+  const box = useKiaraSearchBox(store, input, {
+    suggestField: "title",
+    suggestionLimit: 6,
+  });
+
+  return (
+    <>
+      <input
+        value={input}
+        onChange={(event) => setInput(event.target.value)}
+        placeholder="Search movies…"
+      />
+      {box.error && <p role="alert">Invalid query: {box.error.message}</p>}
+
+      <ul aria-label="Suggestions">
+        {box.suggestions.map((suggestion) => (
+          <li key={suggestion}>
+            <button type="button" onClick={() => setInput(suggestion)}>
+              {suggestion}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {Object.entries(box.correctedKeywords).map(([from, to]) => (
+        <button key={from} onClick={() => setInput(to)}>
+          Did you mean {to}?
+        </button>
+      ))}
+
+      <ul>
+        {box.results.map((movie) => (
+          <li key={movie.title}>{movie.title}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+```
+
+What you get per keystroke:
+
+- **Typo-tolerant results** — keyword search over the store's dictionaries
+  (see use case 3 for correction semantics).
+- **Suggestions** for `suggestField` when the query is a partial word.
+- **Structured filters still apply** — pass `{ conditions }` and they compose
+  with the free-text query; with an empty query the conditions alone define the
+  result set.
+- **`isSearching`** — `true` between a keystroke and the deferred search, so
+  you can show a spinner without any debounce timers.
+- **Errors as values** — an invalid query surfaces `QueryValidationError` in
+  `box.error` and never throws during render.
+
+For a complete, running version of this code see
+[examples/movie-search](./examples/movie-search) — it is the source of the
+live demo linked above.
+
 ## Use cases
 
 ### 1. Filter a list with structured conditions
@@ -149,18 +233,29 @@ UI: `matchedKeywords` (which dictionary terms matched), `correctedKeywords`
 ```tsx
 const keyword = useKeywordSearch(store, query, { limit: 20 });
 // keyword.results            -> matching rows
-// keyword.correctedKeywords  -> { "wireles": "wireless", ... }
+// keyword.correctedKeywords  -> { "matric": "matrix", ... }
 // keyword.matchedKeywords    -> dictionary terms that produced the rows
 ```
 
-**What to expect from typo correction:** Kiara corrects an input token when the
-field's dictionary contains a one-edit-away term. On a small dataset an
-uncorrectable token contributes nothing rather than failing the whole query —
-`"apolo 13"` still matches *Apollo 13* through the `"13"` token, while a lone
-`"apolo"` may return nothing if no correction is possible. Pass `{ fields }` to
-restrict the search to specific fields, `{ conditions }` to combine keyword
-search with structured filters, and `{ mode: "minimum" }` for minimum-match
-semantics.
+**Typo correction is opt-in per field.** Correction kicks in only when a token
+has no match in the field's dictionary, and only if the schema field declared
+`oneEditAway: true` (or `predictable: true`) — the dictionary then keeps a
+one-edit index:
+
+```tsx
+// correction-capable dictionary
+textField("title", { caseInsensitive: true, oneEditAway: true });
+```
+
+Without that flag a misspelled token simply contributes nothing (other tokens
+still narrow the results), and `correctedKeywords` stays empty. On a small
+dataset an uncorrectable token contributes nothing rather than failing the
+whole query — `"apolo 13"` still matches *Apollo 13* through the `"13"` token.
+Pass `{ fields }` to restrict the search to specific fields, `{ conditions }`
+to combine keyword search with structured filters, and `{ mode: "minimum" }`
+for minimum-match semantics. To get all of this wired to an input — plus
+suggestions and correction chips — prefer `useKiaraSearchBox` (see "Search box
+in one call" above).
 
 ### 4. Render only the fields you need (projections)
 
@@ -191,8 +286,9 @@ const yearSuggestions = useKiaraSuggestions(store, "year", yearInput, { limit: 8
 ```
 
 The scan runs over the store's rows on each prefix change — debounce the input
-for very large datasets. For fully index-backed completion, Kiara TS exposes
-its trie directly (`DictionaryTrie`).
+for very large datasets, or use `useKiaraSearchBox`, which defers updates with
+React 18's `useDeferredValue` out of the box. For fully index-backed
+completion, Kiara TS exposes its trie directly (`DictionaryTrie`).
 
 ### 6. Surface invalid queries inline
 
@@ -218,6 +314,19 @@ whenever the array identity changes. Side-effect free, so it is safe under
 React StrictMode double rendering. Pass
 `{ normalizationProfile: NormalizationProfile.JAVA }` to mirror the Java
 engine's defaults.
+
+### `useKiaraSearchBox(store | null, input, options?)`
+
+The one-call search box: composes keyword search, structured conditions, and
+field suggestions for a text input. Returns `KiaraSearchBoxState<T>`:
+`{ results, error, correctedKeywords, matchedKeywords, usedKeywords, truncated,
+suggestions, isSearching }` — `query` mirrors the deferred input actually
+searched. Options: `{ mode, limit, fields, conditions, suggestField,
+suggestionLimit, suggestionCaseInsensitive }`. An empty query runs the
+structured search alone (conditions, or the base dataset when there are none);
+a `null` store yields an empty state; invalid input surfaces
+`QueryValidationError` as `error`. Input updates are deferred with
+`useDeferredValue` — no debounce timers, SSR-safe.
 
 ### `useKiaraSearch(store | null, conditions, options?)`
 

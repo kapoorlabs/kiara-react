@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose an improvement — ideally one that makes the hooks easier to adopt.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This library optimizes for **clear benefit and ease of use**: a
+        developer should get a working search UI in minutes. Frame your idea
+        around that goal.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or friction
+      description: What are you trying to build, and what makes it hard today? Include any workarounds you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or change
+      description: Show the hook signature or snippet you wish existed.
+      placeholder: |
+        const box = useKiaraSearchBox(store, input, { suggestField: "title" });
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This fits the React binding layer — the idea belongs in kiara-ts if it changes engine behavior.

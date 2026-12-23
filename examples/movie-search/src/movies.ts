@@ -1,0 +1,43 @@
+export interface Movie {
+  title: string;
+  year: number;
+}
+
+export const MOVIES: Movie[] = [
+  { title: "Apollo 13", year: 1995 },
+  { title: "Apollo 18", year: 2011 },
+  { title: "Cast Away", year: 2000 },
+  { title: "Forrest Gump", year: 1994 },
+  { title: "Interstellar", year: 2014 },
+  { title: "Inception", year: 2010 },
+  { title: "The Matrix", year: 1999 },
+  { title: "The Matrix Reloaded", year: 2003 },
+  { title: "The Matrix Revolutions", year: 2003 },
+  { title: "Toy Story", year: 1995 },
+  { title: "Toy Story 2", year: 1999 },
+  { title: "Toy Story 3", year: 2010 },
+  { title: "Finding Nemo", year: 2003 },
+  { title: "WALL-E", year: 2008 },
+  { title: "Up", year: 2009 },
+  { title: "Inside Out", year: 2015 },
+  { title: "The Lion King", year: 1994 },
+  { title: "Jurassic Park", year: 1993 },
+  { title: "Jurassic World", year: 2015 },
+  { title: "Back to the Future", year: 1985 },
+  { title: "Blade Runner", year: 1982 },
+  { title: "Blade Runner 2049", year: 2017 },
+  { title: "Arrival", year: 2016 },
+  { title: "Gravity", year: 2013 },
+  { title: "The Martian", year: 2015 },
+  { title: "Dunkirk", year: 2017 },
+  { title: "Oppenheimer", year: 2023 },
+  { title: "Dune", year: 2021 },
+  { title: "Dune: Part Two", year: 2024 },
+  { title: "Star Wars: A New Hope", year: 1977 },
+  { title: "The Empire Strikes Back", year: 1980 },
+  { title: "Return of the Jedi", year: 1983 },
+  { title: "The Force Awakens", year: 2015 },
+  { title: "Rogue One", year: 2016 },
+  { title: "Hidden Figures", year: 2016 },
+  { title: "October Sky", year: 1999 },
+];

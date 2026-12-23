@@ -7,6 +7,11 @@ export {
   type KeywordSearchMode,
   type UseKeywordSearchOptions,
 } from "./use-keyword-search.js";
+export {
+  useKiaraSearchBox,
+  type KiaraSearchBoxState,
+  type UseKiaraSearchBoxOptions,
+} from "./use-kiara-search-box.js";
 
 export {
   createCondition,
