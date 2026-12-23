@@ -54,6 +54,10 @@ safe), the search re-runs.
 | Keyword search with full diagnostics, custom composition | `useKeywordSearch` |
 | Only a few fields per row (large lists) | `useKiaraProjection` |
 | Autocomplete values for a filter facet | `useKiaraSuggestions` |
+| Per-value counts for a filter sidebar ("Drama (12) · Action (7)") | `useKiaraFacets` |
+| Pages, totals, and prev/next for a result set | `useKiaraPagination` |
+| A query parameter kept in sync with the URL (shareable searches) | `useKiaraQueryParam` |
+| `<mark>` runs for the tokens a keyword search matched | `highlightSegments` |
 | The prepared store itself | `useKiaraStore` |
 
 ## Quick start
@@ -304,6 +308,53 @@ if (error) {
 }
 ```
 
+### 7. Show per-value counts for filter chips (facets)
+
+`useKiaraFacets` counts, for each distinct value of a schema field, how many
+rows match the given conditions — the data behind a "Drama (12) · Action (7)"
+filter sidebar. Pass the conditions *without* the facet field's own condition
+so the unselected values keep meaningful counts:
+
+```tsx
+const { facets } = useKiaraFacets(store, "genre", conditionsWithoutGenre);
+// facets: [{ value: "Drama", count: 12 }, { value: "Action", count: 7 }, …]
+```
+
+### 8. Paginate a result set
+
+`useKiaraPagination` slices an already-computed result set into pages, with
+the totals and clamping a pagination bar needs. Pass the **full** result set
+(omit `limit` on the search hook) and render the paged slice — it composes
+with every search hook:
+
+```tsx
+const { results } = useKiaraSearch(store, conditions);
+const pagination = useKiaraPagination(results, { page, pageSize: 20 });
+// pagination.rows · totalPages · hasNext/hasPrevious · clamped pagination.page
+```
+
+### 9. Keep the query in the URL
+
+`useKiaraQueryParam` syncs one URL search parameter with a string of state, so
+`/?q=apolo+13` reloads with the same search, the back button walks through
+history, and copying the link shares the exact view:
+
+```tsx
+const [query, setQuery] = useKiaraQueryParam("q");
+const box = useKiaraSearchBox(store, query, { suggestField: "title" });
+```
+
+### 10. Highlight the matched tokens
+
+`highlightSegments` splits a string into matched and unmatched runs — pair it
+with the `usedKeywords` a keyword search returns and render `<mark>`:
+
+```tsx
+{highlightSegments(movie.title, box.usedKeywords).map((segment, i) =>
+  segment.matched ? <mark key={i}>{segment.text}</mark> : segment.text,
+)}
+```
+
 ## API reference
 
 ### `useKiaraStore(schema, rows, options?)`
@@ -354,6 +405,46 @@ empty-conditions and error contract as `useKiaraSearch`.
 Returns `readonly string[]` — the distinct values of `field` starting with
 `prefix`, sorted alphabetically. Options: `{ limit, caseInsensitive }` (default
 case-insensitive). Returns `[]` for a `null` store or an empty prefix.
+
+### `useKiaraFacets(store | null, field, conditions?, options?)`
+
+Counts distinct values of `field` over the rows matching `conditions` (the
+whole base dataset when omitted) and returns `{ facets, error }` —
+`facets` is `readonly KiaraFacet[]` of `{ value, count }`. Sorted by
+descending count (alphabetical tie-break); `{ sortBy: "value" }` sorts
+alphabetically and `{ limit }` caps the list after sorting. To facet the field
+the filters themselves select, pass the conditions *without* that field's own
+condition. Invalid conditions surface as `error` (`QueryValidationError`)
+instead of throwing during render.
+
+### `useKiaraPagination(rows, options?)`
+
+Slices an already-computed result set into pages and returns
+`{ rows, total, page, pageSize, totalPages, hasNext, hasPrevious }`. Pass the
+**full** result set (omit `limit` on the search hook) and render the paged
+slice; `page` is clamped into `[1, totalPages]`, so render controls from the
+returned (clamped) `page` rather than the raw option — a stale high page never
+renders an empty list. The engine has no offset API, so paginating a query
+means materializing all matches first — fine for in-memory data.
+
+### `useKiaraQueryParam(name, defaultValue?, options?)`
+
+Keeps one URL search parameter in sync with a string of state; returns
+`readonly [value, setValue]`. The initial value is read from the URL once and
+`popstate` events (back/forward) re-read it. Writes use
+`history.replaceState` by default — pass `{ replace: false }` for one history
+entry per write. Setting `defaultValue` removes the parameter, so
+default-state links stay clean, and other parameters are preserved. SSR-safe:
+the state works, only the URL writes are skipped.
+
+### `highlightSegments(text, keywords, options?)`
+
+Pure helper (no store, no hook rules) that splits `text` into
+`readonly HighlightSegment[]` — `{ text, matched }` runs, with adjacent
+unmatched runs merged so separators stick to their surrounding text. Matching
+is case-insensitive by default (`{ caseInsensitive: false }` for exact);
+tokens are Unicode letter/number runs, and `keywords` accepts the
+`matchedKeywords`/`usedKeywords` arrays returned by the keyword hooks as-is.
 
 The barrel also re-exports the Kiara TS symbols you usually need next to the
 hooks: `createCondition`, `Operator`, `KeywordSearch`,

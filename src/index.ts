@@ -12,6 +12,26 @@ export {
   type KiaraSearchBoxState,
   type UseKiaraSearchBoxOptions,
 } from "./use-kiara-search-box.js";
+export {
+  useKiaraFacets,
+  type KiaraFacet,
+  type UseKiaraFacetsOptions,
+  type UseKiaraFacetsResult,
+} from "./use-kiara-facets.js";
+export {
+  useKiaraPagination,
+  type UseKiaraPaginationOptions,
+  type UseKiaraPaginationResult,
+} from "./use-kiara-pagination.js";
+export {
+  useKiaraQueryParam,
+  type UseKiaraQueryParamOptions,
+} from "./use-kiara-query-param.js";
+export {
+  highlightSegments,
+  type HighlightOptions,
+  type HighlightSegment,
+} from "./highlight.js";
 
 export {
   createCondition,

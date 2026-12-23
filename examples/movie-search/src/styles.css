@@ -253,3 +253,120 @@ body {
     color: #9dc2fb;
   }
 }
+
+.filter-label {
+  font-weight: 600;
+}
+
+.facet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.facet-chip {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid #c3cbd7;
+  border-radius: 999px;
+  background: #f0f3f7;
+  color: #1c2430;
+  cursor: pointer;
+}
+
+.facet-chip:hover {
+  background: #e2e8f0;
+}
+
+.facet-chip.selected {
+  background: #2f6feb;
+  border-color: #2f6feb;
+  color: #ffffff;
+}
+
+.facet-count {
+  margin-left: 0.35rem;
+  color: #6b7686;
+  font-variant-numeric: tabular-nums;
+}
+
+.facet-chip.selected .facet-count {
+  color: #d7e3fb;
+}
+
+.pagination {
+  margin-top: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.95rem;
+}
+
+.pagination button {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid #c3cbd7;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pagination button:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+mark {
+  background: #ffe58a;
+  border-radius: 3px;
+  padding: 0 0.1em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .facet-chip {
+    background: #232b37;
+    border-color: #39424f;
+    color: inherit;
+  }
+
+  .facet-chip:hover {
+    background: #2a3442;
+  }
+
+  .facet-chip.selected,
+  .facet-chip.selected:hover {
+    background: #2f6feb;
+    border-color: #2f6feb;
+    color: #ffffff;
+  }
+
+  .facet-count {
+    color: #9aa5b5;
+  }
+
+  .facet-chip.selected .facet-count {
+    color: #d7e3fb;
+  }
+
+  .pagination button {
+    background: #1b212b;
+    border-color: #2a323f;
+    color: inherit;
+  }
+
+  .pagination button:hover:not(:disabled) {
+    background: #232b37;
+  }
+
+  mark {
+    background: #6b5b00;
+    color: #ffe58a;
+  }
+}
